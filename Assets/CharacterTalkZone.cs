@@ -4,7 +4,7 @@ using UnityEngine;
 
 /// Put this on the object that has the Sphere Collider (Is Trigger = ON).
 /// Outside the bubble: background music plays.
-/// Inside the bubble: music pauses, the character speaks, and the speech shows as text.
+/// Inside the bubble: music pauses, the character plays its presentation animation, speaks, and the speech shows as text.
 /// Leaving the bubble: speech and text stop, and the music resumes.
 public class CharacterTalkZone : MonoBehaviour
 {
@@ -17,6 +17,13 @@ public class CharacterTalkZone : MonoBehaviour
 
     [Tooltip("Tick this if the speech should play only the first time the player enters.")]
     public bool playOnlyOnce = false;
+
+    [Header("Animation")]
+    [Tooltip("The character's Animator. If empty, it is found on the parent character.")]
+    public Animator characterAnimator;
+
+    [Tooltip("Bool parameter in the Animator Controller: true while the character is presenting.")]
+    public string talkingParameter = "IsTalking";
 
     [Header("Subtitles")]
     [Tooltip("The panel (or any object) that holds the text. It is hidden until the speech starts.")]
@@ -32,9 +39,11 @@ public class CharacterTalkZone : MonoBehaviour
     int collidersInside;   // the rig can have several colliders, so we count them
     bool hasPlayed;
     Coroutine subtitleRoutine;
+    Coroutine speechEndRoutine;
 
     void Start()
     {
+        if (characterAnimator == null) characterAnimator = GetComponentInParent<Animator>();
         SetSubtitleVisible(false);
 
         if (backgroundMusic != null && !backgroundMusic.isPlaying)
@@ -56,7 +65,25 @@ public class CharacterTalkZone : MonoBehaviour
             speechSource.Play();
             hasPlayed = true;
             StartSubtitles();
+            SetTalking(true);
+            if (speechEndRoutine != null) StopCoroutine(speechEndRoutine);
+            speechEndRoutine = StartCoroutine(StopTalkingWhenSpeechEnds());
         }
+    }
+
+    // Puts the character back to idle once the speech clip has finished.
+    IEnumerator StopTalkingWhenSpeechEnds()
+    {
+        yield return null;
+        while (speechSource != null && speechSource.isPlaying) yield return null;
+        SetTalking(false);
+        speechEndRoutine = null;
+    }
+
+    void SetTalking(bool talking)
+    {
+        if (characterAnimator != null && !string.IsNullOrEmpty(talkingParameter))
+            characterAnimator.SetBool(talkingParameter, talking);
     }
 
     void OnTriggerExit(Collider other)
@@ -67,6 +94,9 @@ public class CharacterTalkZone : MonoBehaviour
         if (collidersInside != 0) return;   // still inside with another collider
 
         if (speechSource != null) speechSource.Stop();
+        if (speechEndRoutine != null) StopCoroutine(speechEndRoutine);
+        speechEndRoutine = null;
+        SetTalking(false);
         StopSubtitles();
         if (backgroundMusic != null) backgroundMusic.UnPause();
     }
